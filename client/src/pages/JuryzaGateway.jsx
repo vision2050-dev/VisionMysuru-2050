@@ -27,7 +27,7 @@ import ThemeToggle from "../Components/ThemeToggle";
 
 export const JuryzaGateway = () => {
   const navigate = useNavigate();
-  const [authMode, setAuthMode] = useState("signin"); // "signin" | "signup" | "forgot"
+  const [authMode, setAuthMode] = useState("signup"); // "signup" | "signin" | "forgot"
 
   // Form states
   const [email, setEmail] = useState("");
@@ -295,24 +295,6 @@ export const JuryzaGateway = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setAuthMode("signin");
-                  setError("");
-                  setSuccess("");
-                  setOtpCode("");
-                  setOtpSent(false);
-                  setOtpCooldown(0);
-                }}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  authMode === "signin"
-                    ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
-                    : "text-[var(--muted)] hover:text-[var(--text)]"
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
                   setAuthMode("signup");
                   setError("");
                   setSuccess("");
@@ -327,6 +309,24 @@ export const JuryzaGateway = () => {
                 }`}
               >
                 Sign Up (New Team)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin");
+                  setError("");
+                  setSuccess("");
+                  setOtpCode("");
+                  setOtpSent(false);
+                  setOtpCooldown(0);
+                }}
+                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  authMode === "signin"
+                    ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                Sign In
               </button>
               {authMode === "forgot" && (
                 <button

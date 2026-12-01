@@ -1758,9 +1758,11 @@ export const ParticipantPortal = () => {
                       </div>
 
                       <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-4">
-                        <span className="text-[11px] font-semibold text-[var(--muted)]">
-                          {m.isLeader ? "(Team Lead)" : "Co-Author"}
-                        </span>
+                        {m.isLeader && (
+                          <span className="text-[11px] font-semibold text-[var(--muted)]">
+                            (Team Lead)
+                          </span>
+                        )}
                         {!m.isLeader && (
                           <button
                             type="button"
