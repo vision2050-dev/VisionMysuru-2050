@@ -382,6 +382,7 @@ export const streamVideoFile = (filePath, req, res) => {
   const stat = fs.statSync(filePath);
   const fileSize = stat.size;
   const range = req.headers.range;
+  const contentType = filePath.toLowerCase().endsWith(".mp3") ? "audio/mpeg" : "video/mp4";
 
   if (range) {
     const parts = range.replace(/bytes=/, "").split("-");
@@ -399,7 +400,7 @@ export const streamVideoFile = (filePath, req, res) => {
       "Content-Range": `bytes ${start}-${end}/${fileSize}`,
       "Accept-Ranges": "bytes",
       "Content-Length": chunksize,
-      "Content-Type": "video/mp4",
+      "Content-Type": contentType,
       "Access-Control-Allow-Origin": "*",
     };
 
@@ -408,7 +409,7 @@ export const streamVideoFile = (filePath, req, res) => {
   } else {
     const head = {
       "Content-Length": fileSize,
-      "Content-Type": "video/mp4",
+      "Content-Type": contentType,
       "Accept-Ranges": "bytes",
       "Access-Control-Allow-Origin": "*",
     };

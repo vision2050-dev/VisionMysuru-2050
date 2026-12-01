@@ -1958,24 +1958,31 @@ export const syncSubmissionFilesToCloudDrive = async ({
     }
     if (!videoFile) return null;
     try {
-      // For pitch videos (often 30MB - 50MB), use chunked uploader with progress tracking
+      const isMp3 =
+        videoFile.type === "audio/mpeg" ||
+        videoFile.type === "audio/mp3" ||
+        (videoFile.name || "").toLowerCase().endsWith(".mp3");
+      const mediaFileName = isMp3 ? `[${submission.teamId}]_${cleanTeamName}_Audio.mp3` : videoName;
+      const mediaMimeType = isMp3 ? "audio/mpeg" : "video/mp4";
+
+      // For pitch videos/audio, use chunked uploader for files > 15 MB
       let data = null;
       if (videoFile.size > 15 * 1024 * 1024) {
         data = await uploadFileInChunksToAppsScript({
           file: videoFile,
-          fileName: videoName,
-          mimeType: "video/mp4",
+          fileName: mediaFileName,
+          mimeType: mediaMimeType,
           folderType: "Videos",
           teamId: submission.teamId,
           onProgress: (pct) => {
             if (onProgressUpdate) onProgressUpdate(30 + Math.round((pct * 60) / 100));
-            if (onStatusUpdate) onStatusUpdate(`Uploading Pitch Video: ${pct}%...`);
+            if (onStatusUpdate) onStatusUpdate(`Uploading Pitch Media: ${pct}%...`);
           },
         });
       } else {
         data = await uploadFileToAppsScript({
-          fileName: videoName,
-          mimeType: "video/mp4",
+          fileName: mediaFileName,
+          mimeType: mediaMimeType,
           file: videoFile,
           folderType: "Videos",
           teamId: submission.teamId,
@@ -2116,9 +2123,15 @@ export const resolveSubmissionMedia = (sub, apiBaseUrl = "") => {
       (sub.video?.localPath || (videoOrigName && videoOrigName !== "Not Provided" && videoOrigName !== "Google Drive Pitch Video"))
   );
 
+  const isAudioPitch = Boolean(
+    videoOrigName.toLowerCase().endsWith(".mp3") ||
+      videoUrlCandidate.toLowerCase().includes(".mp3")
+  );
+
   let videoInfo = {
     hasVideo: false,
     type: "none",
+    isAudio: isAudioPitch,
     embedUrl: "",
     directUrl: "",
     downloadUrl: "",
@@ -2129,38 +2142,43 @@ export const resolveSubmissionMedia = (sub, apiBaseUrl = "") => {
     videoInfo = {
       hasVideo: true,
       type: "blob",
+      isAudio: isAudioPitch,
       embedUrl: sub.videoBlobUrl,
       directUrl: sub.videoBlobUrl,
       downloadUrl: sub.videoBlobUrl,
-      fileName: videoOrigName || "Pitch Video (.mp4)",
+      fileName: videoOrigName || (isAudioPitch ? "Pitch Audio (.mp3)" : "Pitch Video (.mp4)"),
     };
   } else if (videoDriveId) {
     videoInfo = {
       hasVideo: true,
       type: "drive",
+      isAudio: isAudioPitch,
       embedUrl: `https://drive.google.com/file/d/${videoDriveId}/preview`,
       directUrl: `https://drive.google.com/file/d/${videoDriveId}/view`,
       downloadUrl: `https://drive.google.com/uc?export=download&id=${videoDriveId}`,
-      fileName: videoOrigName || "Google Drive Pitch Video",
+      fileName: videoOrigName || "Google Drive Pitch Media",
     };
-  } else if (videoUrlCandidate && (videoUrlCandidate.toLowerCase().includes(".mp4") || videoUrlCandidate.startsWith("http") || videoUrlCandidate.startsWith("/"))) {
+  } else if (videoUrlCandidate && (videoUrlCandidate.toLowerCase().includes(".mp4") || videoUrlCandidate.toLowerCase().includes(".mp3") || videoUrlCandidate.startsWith("http") || videoUrlCandidate.startsWith("/"))) {
+    const lowerUrl = videoUrlCandidate.toLowerCase();
     videoInfo = {
       hasVideo: true,
-      type: videoUrlCandidate.toLowerCase().includes(".mp4") ? "mp4" : "external",
+      type: lowerUrl.includes(".mp3") ? "mp3" : lowerUrl.includes(".mp4") ? "mp4" : "external",
+      isAudio: isAudioPitch || lowerUrl.includes(".mp3"),
       embedUrl: videoUrlCandidate,
       directUrl: videoUrlCandidate,
       downloadUrl: videoUrlCandidate,
-      fileName: videoOrigName || "Pitch Video",
+      fileName: videoOrigName || (isAudioPitch ? "Pitch Audio (.mp3)" : "Pitch Video"),
     };
   } else if (hasBackendVideoFile) {
     const streamEndpoint = `${cleanBase}/api/v2/submissions/${encodeURIComponent(sub.teamId)}/video-stream`;
     videoInfo = {
       hasVideo: true,
-      type: "mp4",
+      type: isAudioPitch ? "mp3" : "mp4",
+      isAudio: isAudioPitch,
       embedUrl: streamEndpoint,
       directUrl: streamEndpoint,
       downloadUrl: streamEndpoint,
-      fileName: videoOrigName || "Pitch Video (.mp4)",
+      fileName: videoOrigName || (isAudioPitch ? "Pitch Audio (.mp3)" : "Pitch Video (.mp4)"),
     };
   }
 

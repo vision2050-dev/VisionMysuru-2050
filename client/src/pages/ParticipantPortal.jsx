@@ -316,21 +316,24 @@ export const ParticipantPortal = () => {
     setDocDriveError("");
   };
 
-  // 1. Video File (.mp4 strictly <= 25 MB for direct browser upload)
+  // 1. Pitch Video / Audio File (.mp4 or .mp3 strictly <= 25 MB for direct browser upload)
   const handleVideoFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const isMp4 = file.type === "video/mp4" || file.name.toLowerCase().endsWith(".mp4");
-    if (!isMp4) {
-      toast.error("Pitch video must strictly be an .mp4 file.");
+    const lowerName = file.name.toLowerCase();
+    const isMp4 = file.type === "video/mp4" || lowerName.endsWith(".mp4");
+    const isMp3 =
+      file.type === "audio/mpeg" || file.type === "audio/mp3" || lowerName.endsWith(".mp3");
+    if (!isMp4 && !isMp3) {
+      toast.error("Pitch media must be an .mp4 video or .mp3 audio file.");
       e.target.value = "";
       return;
     }
 
     if (file.size > 25 * 1024 * 1024) {
       toast.error(
-        `Video size is ${(file.size / (1024 * 1024)).toFixed(1)} MB. Direct file uploads are limited to 25 MB to prevent network timeouts. Please switch to the "Google Drive Link" option to submit videos of any size!`,
+        `File size is ${(file.size / (1024 * 1024)).toFixed(1)} MB. Direct file uploads are limited to 25 MB to prevent network timeouts. Please switch to the "Google Drive Link" option to submit larger files!`,
         { duration: 6000 }
       );
       e.target.value = "";
@@ -348,7 +351,7 @@ export const ParticipantPortal = () => {
     if (currentUserEmail) {
       storeMediaBlob(`temp_video_${currentUserEmail.toLowerCase().trim()}`, file);
     }
-    toast.success(`Pitch video selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`);
+    toast.success(`${isMp3 ? "Pitch audio" : "Pitch video"} selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`);
   };
 
   // 2. Document File (.pdf strictly <= 5 MB)
@@ -956,7 +959,7 @@ export const ParticipantPortal = () => {
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2 font-bold text-sm text-[var(--text)]">
                           <FiVideo className="h-4 w-4 text-[var(--accent)]" />
-                          <span>Pitch Video (.mp4 / Drive)</span>
+                          <span>Pitch Video / Audio (.mp4 / .mp3 / Drive)</span>
                         </div>
                         {resolvedVideo.hasVideo && resolvedVideo.directUrl && !resolvedVideo.directUrl.includes("/api/v2/submissions") && (
                           <a
@@ -1004,16 +1007,31 @@ export const ParticipantPortal = () => {
                           </a>
                         </div>
                       ) : resolvedVideo.type === "blob" || (resolvedVideo.embedUrl && !resolvedVideo.embedUrl.includes("/api/v2/submissions")) ? (
-                        <div className="aspect-video w-full rounded-2xl overflow-hidden border border-[var(--border)] bg-black relative shadow-lg">
-                          <video
-                            key={`vid-${mySubmission.teamId}-${resolvedVideo.embedUrl}`}
-                            src={resolvedVideo.embedUrl}
-                            className="h-full w-full object-cover"
-                            controls
-                            preload="metadata"
-                            playsInline
-                          />
-                        </div>
+                        resolvedVideo.isAudio ? (
+                          <div className="aspect-video w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] flex flex-col items-center justify-center p-6 text-center gap-3">
+                            <FiVideo className="h-9 w-9 text-[var(--accent)]" />
+                            <p className="text-xs font-semibold text-[var(--text)]">
+                              Pitch Audio (.mp3): {resolvedVideo.fileName}
+                            </p>
+                            <audio
+                              key={`aud-${mySubmission.teamId}-${resolvedVideo.embedUrl}`}
+                              src={resolvedVideo.embedUrl}
+                              controls
+                              className="w-full max-w-md"
+                            />
+                          </div>
+                        ) : (
+                          <div className="aspect-video w-full rounded-2xl overflow-hidden border border-[var(--border)] bg-black relative shadow-lg">
+                            <video
+                              key={`vid-${mySubmission.teamId}-${resolvedVideo.embedUrl}`}
+                              src={resolvedVideo.embedUrl}
+                              className="h-full w-full object-cover"
+                              controls
+                              preload="metadata"
+                              playsInline
+                            />
+                          </div>
+                        )
                       ) : (
                         <div className="aspect-video w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] flex flex-col items-center justify-center p-6 text-center gap-2">
                           <FiVideo className="h-8 w-8 text-emerald-500 animate-pulse" />
@@ -1288,7 +1306,7 @@ export const ParticipantPortal = () => {
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-1.5">
                         <FiVideo className="h-4 w-4 text-[var(--accent)]" />
-                        <h4 className="text-xs font-bold text-[var(--text)]">1. Pitch Video</h4>
+                        <h4 className="text-xs font-bold text-[var(--text)]">1. Pitch Video / Audio</h4>
                       </div>
                       <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                         Recommended
@@ -1429,11 +1447,11 @@ export const ParticipantPortal = () => {
                             </button>
                           </div>
                         )}
-                        <p className="text-[11px] text-[var(--muted)]">Strictly .mp4 • Maximum 25 MB</p>
+                        <p className="text-[11px] text-[var(--muted)]">Strictly .mp4 or .mp3 • Maximum 25 MB</p>
 
                         <input
                           type="file"
-                          accept=".mp4,video/mp4"
+                          accept=".mp4,.mp3,video/mp4,audio/mpeg,audio/mp3"
                           onClick={(e) => { e.target.value = ""; }}
                           onChange={handleVideoFileChange}
                           className="hidden"
@@ -1444,7 +1462,7 @@ export const ParticipantPortal = () => {
                           className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] cursor-pointer transition shadow-sm"
                         >
                           <FiUploadCloud className="h-3.5 w-3.5" />
-                          <span>{videoFile ? "Change Video File" : "Select .mp4 File"}</span>
+                          <span>{videoFile ? "Change Media File" : "Select .mp4 / .mp3 File"}</span>
                         </label>
 
                         {videoFile && (
@@ -1470,15 +1488,22 @@ export const ParticipantPortal = () => {
                         )}
 
                         {videoLocalPreview && (
-                          <div className="mt-3 max-w-lg mx-auto overflow-hidden rounded-xl border border-emerald-500/30 shadow-md">
-                            <video
-                              src={videoLocalPreview}
-                              controls
-                              preload="metadata"
-                              playsInline
-                              className="aspect-video w-full object-cover"
-                            />
-                          </div>
+                          videoFile?.name?.toLowerCase().endsWith(".mp3") ? (
+                            <div className="mt-3 max-w-lg mx-auto rounded-xl border border-emerald-500/30 bg-[var(--surface-2)] p-4 shadow-md">
+                              <p className="text-xs font-semibold text-[var(--text)] mb-2 truncate">{videoFile.name}</p>
+                              <audio src={videoLocalPreview} controls className="w-full" />
+                            </div>
+                          ) : (
+                            <div className="mt-3 max-w-lg mx-auto overflow-hidden rounded-xl border border-emerald-500/30 shadow-md">
+                              <video
+                                src={videoLocalPreview}
+                                controls
+                                preload="metadata"
+                                playsInline
+                                className="aspect-video w-full object-cover"
+                              />
+                            </div>
+                          )
                         )}
                       </div>
                     )}

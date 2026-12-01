@@ -780,7 +780,7 @@ export const JuryzaHub = () => {
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <div className="flex items-center gap-2 text-xs font-bold text-[var(--text)]">
                               <FiVideo className={`h-4 w-4 ${vid.hasVideo ? "text-[var(--primary)]" : "text-[var(--muted)] opacity-50"}`} />
-                              <span>Pitch Video (.mp4 / Drive Link)</span>
+                              <span>Pitch Video / Audio (.mp4 / .mp3 / Drive)</span>
                             </div>
                             {vid.hasVideo && (
                               <div className="flex items-center gap-2">
@@ -833,6 +833,19 @@ export const JuryzaHub = () => {
                                 <span>Watch Video</span>
                                 <FiExternalLink className="h-3.5 w-3.5" />
                               </a>
+                            </div>
+                          ) : vid.isAudio ? (
+                            <div className="aspect-video w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] flex flex-col items-center justify-center p-6 text-center gap-3">
+                              <FiVideo className="h-9 w-9 text-[var(--primary)]" />
+                              <p className="text-xs font-semibold text-[var(--text)]">
+                                Pitch Audio (.mp3): {vid.fileName}
+                              </p>
+                              <audio
+                                key={`aud-${selectedSubmission.teamId}-${vid.embedUrl}`}
+                                src={vid.embedUrl}
+                                controls
+                                className="w-full max-w-md"
+                              />
                             </div>
                           ) : (
                             <div className="aspect-video w-full rounded-2xl overflow-hidden border border-[var(--border)] bg-black relative shadow-lg">

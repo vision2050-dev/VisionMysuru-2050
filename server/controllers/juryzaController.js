@@ -608,7 +608,17 @@ export const registerEdition2Submission = async (req, res) => {
 
     // Rename files with Team ID prefix for clean separation
     const cleanTeamName = teamName.replace(/[^a-zA-Z0-9_-]/g, "_");
-    const videoNewName = hasVideo ? `[${teamId}]_${cleanTeamName}_Video.mp4` : "";
+    const isAudioFile = Boolean(
+      videoFile &&
+        (videoFile.mimetype === "audio/mpeg" ||
+          videoFile.mimetype === "audio/mp3" ||
+          videoFile.originalname.toLowerCase().endsWith(".mp3"))
+    );
+    const videoNewName = hasVideo
+      ? isAudioFile
+        ? `[${teamId}]_${cleanTeamName}_Audio.mp3`
+        : `[${teamId}]_${cleanTeamName}_Video.mp4`
+      : "";
     const docNewName = hasDocument ? `[${teamId}]_${cleanTeamName}_Proposal.pdf` : "";
 
     const finalVideoPath = videoFile ? path.join(VIDEOS_SUBDIR, videoNewName) : null;
@@ -747,7 +757,7 @@ export const registerEdition2Submission = async (req, res) => {
             uploadToGoogleDrive({
               filePath: finalVideoPath,
               fileName: videoNewName,
-              mimeType: "video/mp4",
+              mimeType: isAudioFile ? "audio/mpeg" : "video/mp4",
               folderType: "Videos",
               teamId,
             }).then((res) => ({ type: "video", res }))

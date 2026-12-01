@@ -39,16 +39,20 @@ const storage = multer.diskStorage({
 
 const fileFilter = (req, file, cb) => {
   if (file.fieldname === "videoFile") {
-    // Strictly .mp4 as specified by user
-    const isMp4 =
+    // Allow .mp4 video or .mp3 audio
+    const lowerName = file.originalname.toLowerCase();
+    const isMp4OrMp3 =
       file.mimetype === "video/mp4" ||
-      file.originalname.toLowerCase().endsWith(".mp4");
-    if (isMp4) {
+      file.mimetype === "audio/mpeg" ||
+      file.mimetype === "audio/mp3" ||
+      lowerName.endsWith(".mp4") ||
+      lowerName.endsWith(".mp3");
+    if (isMp4OrMp3) {
       cb(null, true);
     } else {
       cb(
         new Error(
-          "Pitch video must strictly be an .mp4 file (Maximum 25 MB for direct upload, or provide a Google Drive link)."
+          "Pitch media must be an .mp4 video or .mp3 audio file (Maximum 25 MB for direct upload, or provide a Google Drive link)."
         )
       );
     }
