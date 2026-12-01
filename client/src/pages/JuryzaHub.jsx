@@ -242,15 +242,15 @@ export const JuryzaHub = () => {
         setSelectedSubmission(null);
       }
     } catch {
-      // Local fallback with Cloud State sync
+      // Local fallback with Cloud State sync (always sync so Admin round allocations & Drive media reflect immediately)
       let stored = getStoredSubmissions();
-      if (!stored || stored.length === 0) {
-        try {
-          const synced = await syncCloudPortalState();
-          stored = synced.submissions || [];
-        } catch (e) {
-          console.warn("Cloud sync on judge load note:", e);
+      try {
+        const synced = await syncCloudPortalState();
+        if (synced?.submissions) {
+          stored = synced.submissions;
         }
+      } catch (e) {
+        console.warn("Cloud sync on judge load note:", e);
       }
       const myEmail = (
         overrideEmail ||
@@ -405,7 +405,7 @@ export const JuryzaHub = () => {
         if (blobUrl) {
           setSelectedSubmission((prev) =>
             prev && prev.teamId === selectedSubmission.teamId
-              ? { ...prev, videoBlobUrl: blobUrl }
+              ? { ...prev, videoBlobUrl: blobUrl, _blobsVerified: true }
               : prev,
           );
         }
@@ -414,7 +414,7 @@ export const JuryzaHub = () => {
         if (blobUrl) {
           setSelectedSubmission((prev) =>
             prev && prev.teamId === selectedSubmission.teamId
-              ? { ...prev, docBlobUrl: blobUrl }
+              ? { ...prev, docBlobUrl: blobUrl, _blobsVerified: true }
               : prev,
           );
         }

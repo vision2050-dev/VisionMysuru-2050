@@ -36,6 +36,7 @@ import {
   clientResetParticipantPassword,
   syncCloudPortalState,
   resolveSubmissionMedia,
+  sanitizeSubmissionForStorage,
 } from "../services/juryzaStorage";
 import FooterSection from "../Components/FooterSection";
 import ThemeToggle from "../Components/ThemeToggle";
@@ -182,27 +183,41 @@ export const ParticipantPortal = () => {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [submitting]);
 
+  const hydrateSubmissionBlobs = async (sub, cleanEmail) => {
+    const cleanSub = sanitizeSubmissionForStorage(sub);
+    let hasVerifiedBlob = false;
+    try {
+      const storedBlobUrl =
+        (await getMediaBlobUrl(`video_${cleanSub.teamId}`)) ||
+        (await getMediaBlobUrl(`participant_video_${cleanEmail}`));
+      if (storedBlobUrl) {
+        cleanSub.videoBlobUrl = storedBlobUrl;
+        hasVerifiedBlob = true;
+      }
+
+      const storedDocBlob =
+        (await getMediaBlobUrl(`doc_${cleanSub.teamId}`)) ||
+        (await getMediaBlobUrl(`participant_doc_${cleanEmail}`));
+      if (storedDocBlob) {
+        cleanSub.docBlobUrl = storedDocBlob;
+        hasVerifiedBlob = true;
+      }
+    } catch (e) {
+      console.warn("IndexedDB load note:", e);
+    }
+    if (hasVerifiedBlob) {
+      cleanSub._blobsVerified = true;
+    }
+    return cleanSub;
+  };
+
   const fetchParticipantSubmission = async (email) => {
     const clean = (email || "").toLowerCase().trim();
     try {
       setLoading(true);
       const res = await api.get(`/api/v2/participant/my-submission?email=${encodeURIComponent(email)}`);
       if (res.data?.hasRegistered && res.data?.submission) {
-        const sub = res.data.submission;
-        // Check IndexedDB for persisted video and doc blobs
-        const storedBlobUrl =
-          (await getMediaBlobUrl(`video_${sub.teamId}`)) ||
-          (await getMediaBlobUrl(`participant_video_${clean}`));
-        if (storedBlobUrl) {
-          sub.videoBlobUrl = storedBlobUrl;
-        }
-
-        const storedDocBlob =
-          (await getMediaBlobUrl(`doc_${sub.teamId}`)) ||
-          (await getMediaBlobUrl(`participant_doc_${clean}`));
-        if (storedDocBlob) {
-          sub.docBlobUrl = storedDocBlob;
-        }
+        const sub = await hydrateSubmissionBlobs(res.data.submission, clean);
         setHasRegistered(true);
         setMySubmission(sub);
         setLoading(false);
@@ -212,51 +227,41 @@ export const ParticipantPortal = () => {
       console.warn("Could not load participant submission from backend, checking local storage:", err.message);
     }
 
-    // Local fallback
+    // Local + Cloud sync fallback (always merge with cloud so Drive URLs & updates persist across sign out / sign in)
     let subs = getStoredSubmissions();
-    let mySub = subs.find(
+    try {
+      const synced = await syncCloudPortalState();
+      if (synced?.submissions) {
+        subs = synced.submissions;
+      }
+    } catch (syncErr) {
+      console.warn("Cloud sync on participant load:", syncErr.message);
+    }
+
+    const mySub = subs.find(
       (s) =>
         (s.participantEmail || "").toLowerCase() === clean ||
         (s.members || []).some((m) => (m.email || "").toLowerCase() === clean),
     );
 
-    // If not found locally, try syncing with cloud state (multi-device sync)
-    if (!mySub) {
-      try {
-        const synced = await syncCloudPortalState();
-        subs = synced.submissions || [];
-        mySub = subs.find(
-          (s) =>
-            (s.participantEmail || "").toLowerCase() === clean ||
-            (s.members || []).some((m) => (m.email || "").toLowerCase() === clean),
-        );
-      } catch (syncErr) {
-        console.warn("Cloud sync on participant load:", syncErr.message);
-      }
-    }
-
     if (mySub) {
       setHasRegistered(true);
-      // Retrieve persistent video and doc blobs from IndexedDB if not currently set
-      try {
-        const storedBlobUrl =
-          (await getMediaBlobUrl(`video_${mySub.teamId}`)) ||
-          (await getMediaBlobUrl(`participant_video_${clean}`));
-        if (storedBlobUrl) {
-          mySub.videoBlobUrl = storedBlobUrl;
-        }
-
-        const storedDocBlob =
-          (await getMediaBlobUrl(`doc_${mySub.teamId}`)) ||
-          (await getMediaBlobUrl(`participant_doc_${clean}`));
-        if (storedDocBlob) {
-          mySub.docBlobUrl = storedDocBlob;
-        }
-      } catch (e) {
-        console.warn("IndexedDB load note:", e);
-      }
-      setMySubmission(mySub);
-      autoRecoverDriveMedia(mySub, clean).catch(() => {});
+      const hydrated = await hydrateSubmissionBlobs(mySub, clean);
+      setMySubmission(hydrated);
+      autoRecoverDriveMedia(hydrated, clean)
+        .then(async () => {
+          const freshSubs = getStoredSubmissions();
+          const fresh = freshSubs.find(
+            (s) =>
+              (s.participantEmail || "").toLowerCase() === clean ||
+              (s.members || []).some((m) => (m.email || "").toLowerCase() === clean),
+          );
+          if (fresh) {
+            const freshHydrated = await hydrateSubmissionBlobs(fresh, clean);
+            setMySubmission(freshHydrated);
+          }
+        })
+        .catch(() => {});
     } else {
       setHasRegistered(false);
     }
@@ -562,6 +567,7 @@ export const ParticipantPortal = () => {
           await storeMediaBlob(`participant_video_${currentUserEmail.toLowerCase().trim()}`, videoFile);
         }
         confirmedSub.videoBlobUrl = URL.createObjectURL(videoFile);
+        confirmedSub._blobsVerified = true;
       }
       if (useDocFile && confirmedSub.teamId) {
         await storeMediaBlob(`doc_${confirmedSub.teamId}`, documentFile);
@@ -569,6 +575,7 @@ export const ParticipantPortal = () => {
           await storeMediaBlob(`participant_doc_${currentUserEmail.toLowerCase().trim()}`, documentFile);
         }
         confirmedSub.docBlobUrl = URL.createObjectURL(documentFile);
+        confirmedSub._blobsVerified = true;
       }
       setConfirmedTeamData(confirmedSub);
       setShowConfirmedModal(true);
@@ -632,6 +639,7 @@ export const ParticipantPortal = () => {
         ...(updatedSub || newSub),
         videoBlobUrl: localVideoBlob,
         docBlobUrl: localDocBlob,
+        _blobsVerified: Boolean(localVideoBlob || localDocBlob),
       };
 
       setUploadProgress(100);

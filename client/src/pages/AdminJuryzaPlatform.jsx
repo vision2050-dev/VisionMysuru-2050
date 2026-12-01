@@ -332,7 +332,9 @@ export const AdminJuryzaPlatform = () => {
           getMediaBlobUrl(`doc_${s.teamId}`).then((url) => {
             if (url) {
               setSubmissions((prev) =>
-                prev.map((sub) => (sub.teamId === s.teamId ? { ...sub, docBlobUrl: url } : sub)),
+                prev.map((sub) =>
+                  sub.teamId === s.teamId ? { ...sub, docBlobUrl: url, _blobsVerified: true } : sub
+                ),
               );
             }
           });
@@ -341,7 +343,9 @@ export const AdminJuryzaPlatform = () => {
           getMediaBlobUrl(`video_${s.teamId}`).then((url) => {
             if (url) {
               setSubmissions((prev) =>
-                prev.map((sub) => (sub.teamId === s.teamId ? { ...sub, videoBlobUrl: url } : sub)),
+                prev.map((sub) =>
+                  sub.teamId === s.teamId ? { ...sub, videoBlobUrl: url, _blobsVerified: true } : sub
+                ),
               );
             }
           });

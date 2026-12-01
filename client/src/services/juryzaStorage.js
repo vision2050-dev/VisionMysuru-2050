@@ -187,9 +187,22 @@ export const getStoredSubmissions = () => {
   }
 };
 
+/**
+ * Strip transient session-only blob: URLs before persisting to localStorage or pushing to Cloud
+ */
+export const sanitizeSubmissionForStorage = (sub) => {
+  if (!sub || typeof sub !== "object") return sub;
+  const clean = { ...sub };
+  delete clean.videoBlobUrl;
+  delete clean.docBlobUrl;
+  delete clean._blobsVerified;
+  return clean;
+};
+
 export const saveStoredSubmissions = (subs) => {
   try {
-    localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(subs));
+    const cleaned = Array.isArray(subs) ? subs.map(sanitizeSubmissionForStorage) : [];
+    localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(cleaned));
   } catch (e) {
     console.warn("Storage warning:", e);
   }
@@ -204,35 +217,65 @@ export const CLOUD_SYNC_ENDPOINT = `https://api.restful-api.dev/objects/${CLOUD_
 
 let isSyncing = false;
 
+const pickRicherMedia = (primary, secondary) => {
+  const hasRealMedia = (m) =>
+    Boolean(
+      (m?.url && !String(m.url).includes("/drive/folders/")) ||
+        m?.driveFileId ||
+        (m?.webViewLink && !String(m.webViewLink).includes("/drive/folders/"))
+    );
+  if (hasRealMedia(primary)) return primary;
+  if (hasRealMedia(secondary)) return secondary;
+  const hasName = (m) => Boolean(m?.originalName || m?.name);
+  if (hasName(primary)) return primary;
+  if (hasName(secondary)) return secondary;
+  return primary || secondary;
+};
+
 /**
  * Merge two lists of submissions, deduplicating by teamId and keeping newer or richer versions
  */
 export const mergeSubmissions = (localSubs = [], remoteSubs = []) => {
   const map = new Map();
   for (const s of localSubs) {
-    if (s && s.teamId) map.set(s.teamId, s);
+    if (s && s.teamId) map.set(s.teamId, sanitizeSubmissionForStorage(s));
   }
-  for (const r of remoteSubs) {
-    if (!r || !r.teamId) continue;
+  for (const rawRemote of remoteSubs) {
+    if (!rawRemote || !rawRemote.teamId) continue;
+    const r = sanitizeSubmissionForStorage(rawRemote);
     if (!map.has(r.teamId)) {
       map.set(r.teamId, r);
     } else {
       const existing = map.get(r.teamId);
       const rTime = new Date(r.updatedAt || r.createdAt || 0).getTime();
       const eTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
-      if (rTime >= eTime) {
-        map.set(r.teamId, {
-          ...r,
-          videoBlobUrl: existing.videoBlobUrl || r.videoBlobUrl,
-          docBlobUrl: existing.docBlobUrl || r.docBlobUrl,
-          plainPassword: r.plainPassword || existing.plainPassword,
-        });
-      } else {
-        map.set(r.teamId, {
-          ...existing,
-          plainPassword: existing.plainPassword || r.plainPassword,
-        });
-      }
+      const winner = rTime >= eTime ? r : existing;
+      const loser = rTime >= eTime ? existing : r;
+      const winnerHasRa = Boolean(
+        winner.roundAllocationsConfigured ||
+          (winner.roundAllocations &&
+            ((winner.roundAllocations.round1 && winner.roundAllocations.round1.length > 0) ||
+              (winner.roundAllocations.round2 && winner.roundAllocations.round2.length > 0) ||
+              (winner.roundAllocations.round3 && winner.roundAllocations.round3.length > 0)))
+      );
+      map.set(r.teamId, {
+        ...winner,
+        video: pickRicherMedia(winner.video, loser.video),
+        document: pickRicherMedia(winner.document, loser.document),
+        plainPassword: winner.plainPassword || loser.plainPassword,
+        roundAllocations: (winnerHasRa ? winner.roundAllocations : loser.roundAllocations) || {
+          round1: [],
+          round2: [],
+          round3: [],
+        },
+        roundAllocationsConfigured: Boolean(
+          winner.roundAllocationsConfigured || loser.roundAllocationsConfigured
+        ),
+        evaluations:
+          Array.isArray(winner.evaluations) && winner.evaluations.length >= (loser.evaluations?.length || 0)
+            ? winner.evaluations
+            : loser.evaluations || [],
+      });
     }
   }
   return Array.from(map.values()).sort(
@@ -523,7 +566,7 @@ export const pushCloudState = async ({ submissions, users, isReset = false } = {
       }
     }
 
-    currentSubs = isReset ? [] : (currentSubs || getStoredSubmissions());
+    currentSubs = isReset ? [] : (currentSubs || getStoredSubmissions()).map(sanitizeSubmissionForStorage);
     currentUsers = currentUsers || getStoredUsers();
 
     const payload = {
@@ -1553,6 +1596,7 @@ export const allocateStoredSubmission = (teamId, judgeEmailOrList, round = null)
     } else if (activeEmails.length > 0 && sub.stage === "submitted") {
       sub.stage = "allocated to a judge";
     }
+    sub.updatedAt = new Date().toISOString();
     saveStoredSubmissions(subs);
 
     const allRoundEmails = new Set([
@@ -1609,6 +1653,7 @@ export const autoAllocateStoredSubmissions = () => {
     if (sub.stage === "submitted") {
       sub.stage = "allocated to a judge";
     }
+    sub.updatedAt = new Date().toISOString();
 
     if (!judge.allotedTeams.includes(sub.teamId)) {
       judge.allotedTeams.push(sub.teamId);
@@ -1886,12 +1931,18 @@ export const syncSubmissionFilesToCloudDrive = async ({
         folderType: "Documents",
         teamId: submission.teamId,
       });
-      if (data?.fileId || data?.webViewLink) {
+      const resolvedDocId = data?.fileId || data?.id || getDriveFileId(data?.webViewLink || data?.url);
+      if (resolvedDocId || data?.webViewLink || data?.url) {
         if (!submission.document) submission.document = {};
-        submission.document.url = data.webViewLink || `https://drive.google.com/file/d/${data.fileId}/view?usp=drivesdk`;
-        submission.document.webViewLink = submission.document.url;
-        submission.document.driveFileId = data.fileId;
-        submission.document.name = docName;
+        const docUrl =
+          data.webViewLink ||
+          data.url ||
+          `https://drive.google.com/file/d/${resolvedDocId}/view?usp=drivesdk`;
+        submission.document.url = docUrl;
+        submission.document.webViewLink = docUrl;
+        if (resolvedDocId) submission.document.driveFileId = resolvedDocId;
+        submission.document.name = documentFile.name || docName;
+        submission.document.originalName = documentFile.name || docName;
       }
       return data;
     } catch (e) {
@@ -1931,11 +1982,16 @@ export const syncSubmissionFilesToCloudDrive = async ({
         });
       }
 
-      if (data?.fileId || data?.webViewLink) {
+      const resolvedVidId = data?.fileId || data?.id || getDriveFileId(data?.webViewLink || data?.url);
+      if (resolvedVidId || data?.webViewLink || data?.url) {
         if (!submission.video) submission.video = {};
-        submission.video.url = data.webViewLink || `https://drive.google.com/file/d/${data.fileId}/view?usp=drivesdk`;
-        submission.video.webViewLink = submission.video.url;
-        submission.video.driveFileId = data.fileId;
+        const vidUrl =
+          data.webViewLink ||
+          data.url ||
+          `https://drive.google.com/file/d/${resolvedVidId}/view?usp=drivesdk`;
+        submission.video.url = vidUrl;
+        submission.video.webViewLink = vidUrl;
+        if (resolvedVidId) submission.video.driveFileId = resolvedVidId;
         submission.video.originalName = videoFile.name || videoName;
       }
       return data;
@@ -1952,11 +2008,13 @@ export const syncSubmissionFilesToCloudDrive = async ({
     onStatusUpdate("Finalizing submission...");
   }
 
-  // Save updated file URLs in local client state immediately
+  // Save updated file URLs in local client state immediately (strip dead blob URLs)
+  submission.updatedAt = new Date().toISOString();
+  const sanitizedSub = sanitizeSubmissionForStorage(submission);
   const allSubs = getStoredSubmissions();
-  const idx = allSubs.findIndex((s) => s.teamId === submission.teamId);
+  const idx = allSubs.findIndex((s) => s.teamId === sanitizedSub.teamId);
   if (idx !== -1) {
-    allSubs[idx] = { ...allSubs[idx], ...submission };
+    allSubs[idx] = { ...allSubs[idx], ...sanitizedSub };
     saveStoredSubmissions(allSubs);
   }
 
@@ -2045,7 +2103,7 @@ export const resolveSubmissionMedia = (sub, apiBaseUrl = "") => {
   }
 
   const cleanBase = apiBaseUrl && apiBaseUrl !== "undefined" ? apiBaseUrl.replace(/\/$/, "") : "";
-  const isLiveBlob = (u) => typeof u === "string" && u.startsWith("blob:");
+  const isLiveBlob = (u) => typeof u === "string" && u.startsWith("blob:") && Boolean(sub._blobsVerified);
 
   // --- VIDEO ---
   const rawVidUrl = sub.video?.url && !String(sub.video.url).includes("/drive/folders/") ? sub.video.url : "";
