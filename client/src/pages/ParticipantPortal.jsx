@@ -452,7 +452,7 @@ export const ParticipantPortal = () => {
     const hasDocument = useDocDriveLink || useDocFile;
 
     if (!hasVideo && !hasDocument) {
-      toast.error("Please provide at least one submission: your Pitch Video and/or Proposal Deck (.pdf). Submitting both is encouraged.");
+      toast.error("Please provide at least one submission: your Pitch Video / Audio and/or Proposal Deck (.pdf). Submitting both is encouraged.");
       return;
     }
 
@@ -977,9 +977,9 @@ export const ParticipantPortal = () => {
                       {!resolvedVideo.hasVideo ? (
                         <div className="aspect-video w-full rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] flex flex-col items-center justify-center p-6 text-center">
                           <FiVideo className="h-8 w-8 text-[var(--muted)] mb-2 opacity-40" />
-                          <p className="text-xs font-semibold text-[var(--text)]">No Pitch Video Submitted</p>
+                          <p className="text-xs font-semibold text-[var(--text)]">No Pitch Video / Audio Submitted</p>
                           <p className="text-[11px] text-[var(--muted)] mt-1 max-w-xs">
-                            No pitch video file or Google Drive link was attached to this submission.
+                            No pitch video/audio file or Google Drive link was attached to this submission.
                           </p>
                         </div>
                       ) : resolvedVideo.type === "drive" ? (
@@ -1035,9 +1035,9 @@ export const ParticipantPortal = () => {
                       ) : (
                         <div className="aspect-video w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] flex flex-col items-center justify-center p-6 text-center gap-2">
                           <FiVideo className="h-8 w-8 text-emerald-500 animate-pulse" />
-                          <p className="text-xs font-bold text-[var(--text)]">Pitch Video Attached & Syncing</p>
+                          <p className="text-xs font-bold text-[var(--text)]">Pitch Video / Audio Attached & Syncing</p>
                           <p className="text-[11px] text-[var(--muted)] max-w-xs">
-                            {resolvedVideo.fileName || "Pitch Video (.mp4)"} is registered and syncing to Google Drive.
+                            {resolvedVideo.fileName || "Pitch Video / Audio (.mp4 / .mp3)"} is registered and syncing to Google Drive.
                           </p>
                         </div>
                       )}
@@ -1139,7 +1139,7 @@ export const ParticipantPortal = () => {
                 Register Your Innovation Pitch
               </h1>
               <p className="mt-1 text-sm text-[var(--muted)]">
-                Provide your team details and upload your Pitch Video (Google Drive link or .mp4 ≤ 25 MB) and/or Proposal Deck (Google Drive link or .pdf ≤ 5 MB). Submitting both is strongly encouraged for jury evaluation.
+                Provide your team details and upload your Pitch Video / Audio (Google Drive link, .mp4, or .mp3 ≤ 25 MB) and/or Proposal Deck (Google Drive link or .pdf ≤ 5 MB). Submitting both is strongly encouraged for jury evaluation.
               </p>
             </div>
 
@@ -1269,7 +1269,7 @@ export const ParticipantPortal = () => {
                     <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                       Submission Materials
                     </span>
-                    <span className="text-[11px] text-[var(--muted)]">(Upload Both Pitch Video & Proposal Deck — At Least One Required)</span>
+                    <span className="text-[11px] text-[var(--muted)]">(Upload Both Pitch Video / Audio & Proposal Deck — At Least One Required)</span>
                   </div>
                   <div className="flex items-center gap-2 text-[11px] font-semibold">
                     <span
@@ -1279,7 +1279,7 @@ export const ParticipantPortal = () => {
                           : "bg-[var(--surface-2)] text-[var(--muted)] border-[var(--border)]"
                       }`}
                     >
-                      {Boolean(videoFile) || Boolean(videoDriveUrl.trim()) ? "Video Attached" : "Video Optional"}
+                      {Boolean(videoFile) || Boolean(videoDriveUrl.trim()) ? "Video / Audio Attached" : "Video / Audio Optional"}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full border ${
@@ -1296,7 +1296,7 @@ export const ParticipantPortal = () => {
                 <div className="rounded-2xl border border-[var(--primary)]/20 bg-[var(--primary)]/5 p-3.5 text-xs text-[var(--text)] flex items-start gap-2.5 mb-4">
                   <FiCheck className="h-4 w-4 text-[var(--primary)] shrink-0 mt-0.5" />
                   <div className="leading-relaxed">
-                    <strong className="text-[var(--primary)]">Recommended Submission:</strong> Please upload <strong>both</strong> your <strong>Pitch Video</strong> (Google Drive link or .mp4 ≤ 25 MB) and your <strong>Proposal Deck</strong> (Google Drive link or .pdf ≤ 5 MB) — both will be preserved for complete jury review. You may also complete registration with just one if needed.
+                    <strong className="text-[var(--primary)]">Recommended Submission:</strong> Please upload <strong>both</strong> your <strong>Pitch Video / Audio</strong> (Google Drive link, .mp4, or .mp3 ≤ 25 MB) and your <strong>Proposal Deck</strong> (Google Drive link or .pdf ≤ 5 MB) — both will be preserved for complete jury review. You may also complete registration with just one if needed.
                   </div>
                 </div>
 
@@ -1954,7 +1954,7 @@ export const ParticipantPortal = () => {
                 <div className="flex items-center justify-between text-[var(--text)]">
                   <span className="flex items-center gap-1.5 font-medium">
                     <FiVideo className="h-4 w-4 text-emerald-500" />
-                    <span>Pitch Video:</span>
+                    <span>Pitch Video / Audio:</span>
                   </span>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400 truncate max-w-[200px]">
                     {confirmedTeamData.video?.url ? (
