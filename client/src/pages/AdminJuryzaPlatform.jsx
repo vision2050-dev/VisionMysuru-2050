@@ -505,9 +505,9 @@ export const AdminJuryzaPlatform = () => {
     } catch {
       console.warn("Backend unavailable, deleting locally...");
     }
-    deleteStoredSubmission(teamId);
     setSubmissions((prev) => prev.filter((s) => s.teamId !== teamId));
-    toast.success(`Team "${teamName}" deleted.`);
+    await deleteStoredSubmission(teamId);
+    toast.success(`Team "${teamName}" permanently deleted.`);
   };
 
   const getTeamPassword = (sub) => {

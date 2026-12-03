@@ -199,9 +199,39 @@ export const sanitizeSubmissionForStorage = (sub) => {
   return clean;
 };
 
+export const DELETED_TEAMS_KEY = "vm2_deleted_team_ids";
+
+export const getDeletedTeamIds = () => {
+  try {
+    const raw = localStorage.getItem(DELETED_TEAMS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveDeletedTeamIds = (ids = []) => {
+  try {
+    const unique = Array.from(new Set((Array.isArray(ids) ? ids : []).filter(Boolean)));
+    localStorage.setItem(DELETED_TEAMS_KEY, JSON.stringify(unique));
+    return unique;
+  } catch {
+    return [];
+  }
+};
+
+export const addDeletedTeamId = (teamId) => {
+  if (!teamId) return getDeletedTeamIds();
+  return saveDeletedTeamIds([...getDeletedTeamIds(), teamId]);
+};
+
 export const saveStoredSubmissions = (subs) => {
   try {
-    const cleaned = Array.isArray(subs) ? subs.map(sanitizeSubmissionForStorage) : [];
+    const deletedSet = new Set(getDeletedTeamIds());
+    const cleaned = Array.isArray(subs)
+      ? subs.filter((s) => s && s.teamId && !deletedSet.has(s.teamId)).map(sanitizeSubmissionForStorage)
+      : [];
     localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(cleaned));
   } catch (e) {
     console.warn("Storage warning:", e);
@@ -233,15 +263,19 @@ const pickRicherMedia = (primary, secondary) => {
 };
 
 /**
- * Merge two lists of submissions, deduplicating by teamId and keeping newer or richer versions
+ * Merge two lists of submissions, deduplicating by teamId, keeping newer or richer versions,
+ * and strictly excluding any teamId present in deletedIds tombstones.
  */
-export const mergeSubmissions = (localSubs = [], remoteSubs = []) => {
+export const mergeSubmissions = (localSubs = [], remoteSubs = [], deletedIds = getDeletedTeamIds()) => {
+  const deletedSet = new Set(Array.isArray(deletedIds) ? deletedIds : []);
   const map = new Map();
   for (const s of localSubs) {
-    if (s && s.teamId) map.set(s.teamId, sanitizeSubmissionForStorage(s));
+    if (s && s.teamId && !deletedSet.has(s.teamId)) {
+      map.set(s.teamId, sanitizeSubmissionForStorage(s));
+    }
   }
   for (const rawRemote of remoteSubs) {
-    if (!rawRemote || !rawRemote.teamId) continue;
+    if (!rawRemote || !rawRemote.teamId || deletedSet.has(rawRemote.teamId)) continue;
     const r = sanitizeSubmissionForStorage(rawRemote);
     if (!map.has(r.teamId)) {
       map.set(r.teamId, r);
@@ -427,6 +461,10 @@ export const fetchDriveMasterState = async () => {
       localStorage.setItem("vm2_drive_spreadsheet_url", data.spreadsheetUrl);
     }
 
+    if (data && Array.isArray(data.deletedTeamIds) && data.deletedTeamIds.length > 0) {
+      saveDeletedTeamIds([...getDeletedTeamIds(), ...data.deletedTeamIds]);
+    }
+
     if (data && Array.isArray(data.submissions) && data.submissions.length > 0) {
       driveSubs = data.submissions;
       driveUsers = Array.isArray(data.users) ? data.users : [];
@@ -534,6 +572,8 @@ export const pushCloudState = async ({ submissions, users, isReset = false } = {
       currentUsers = getStoredUsers();
     }
 
+    let activeDeletedIds = isReset ? [] : getDeletedTeamIds();
+
     // Protect existing submissions: merge with remote state before pushing ONLY WHEN NOT RESETTING
     if (!isReset) {
       try {
@@ -541,16 +581,20 @@ export const pushCloudState = async ({ submissions, users, isReset = false } = {
         if (checkRes.ok) {
           const checkJson = await checkRes.json();
           const remoteData = checkJson?.data;
+          if (remoteData && Array.isArray(remoteData.deletedTeamIds)) {
+            activeDeletedIds = saveDeletedTeamIds([...activeDeletedIds, ...remoteData.deletedTeamIds]);
+          }
           if (
             remoteData &&
             Array.isArray(remoteData.submissions) &&
             remoteData.submissions.length > 0
           ) {
             if (!currentSubs || currentSubs.length === 0) {
-              currentSubs = remoteData.submissions;
+              const deletedSet = new Set(activeDeletedIds);
+              currentSubs = remoteData.submissions.filter((s) => s && s.teamId && !deletedSet.has(s.teamId));
               saveStoredSubmissions(currentSubs);
             } else {
-              currentSubs = mergeSubmissions(currentSubs, remoteData.submissions);
+              currentSubs = mergeSubmissions(currentSubs, remoteData.submissions, activeDeletedIds);
             }
           }
           if (
@@ -566,7 +610,12 @@ export const pushCloudState = async ({ submissions, users, isReset = false } = {
       }
     }
 
-    currentSubs = isReset ? [] : (currentSubs || getStoredSubmissions()).map(sanitizeSubmissionForStorage);
+    const deletedSet = new Set(activeDeletedIds);
+    currentSubs = isReset
+      ? []
+      : (currentSubs || getStoredSubmissions())
+          .filter((s) => s && s.teamId && !deletedSet.has(s.teamId))
+          .map(sanitizeSubmissionForStorage);
     currentUsers = currentUsers || getStoredUsers();
 
     const payload = {
@@ -575,6 +624,7 @@ export const pushCloudState = async ({ submissions, users, isReset = false } = {
         lastUpdated: new Date().toISOString(),
         submissions: currentSubs,
         users: currentUsers,
+        deletedTeamIds: activeDeletedIds,
       },
     };
 
@@ -640,15 +690,19 @@ export const syncCloudPortalState = async () => {
     }
 
     // 2. Second priority: Check Cloud REST KV
+    let kvDeletedIds = getDeletedTeamIds();
     try {
       const res = await fetch(CLOUD_SYNC_ENDPOINT);
       if (res.ok) {
         const json = await res.json();
         const data = json?.data;
         if (data && typeof data === "object") {
+          if (Array.isArray(data.deletedTeamIds)) {
+            kvDeletedIds = saveDeletedTeamIds([...kvDeletedIds, ...data.deletedTeamIds]);
+          }
           const kvSubs = Array.isArray(data.submissions) ? data.submissions : [];
           const kvUsers = Array.isArray(data.users) ? data.users : [];
-          remoteSubs = mergeSubmissions(remoteSubs, kvSubs);
+          remoteSubs = mergeSubmissions(remoteSubs, kvSubs, kvDeletedIds);
           remoteUsers = mergeUsers(remoteUsers, kvUsers);
         }
       }
@@ -659,7 +713,7 @@ export const syncCloudPortalState = async () => {
     const localSubs = getStoredSubmissions();
     const localUsers = getStoredUsers();
 
-    const mergedSubs = mergeSubmissions(localSubs, remoteSubs);
+    const mergedSubs = mergeSubmissions(localSubs, remoteSubs, kvDeletedIds);
     const mergedUsers = mergeUsers(localUsers, remoteUsers);
 
     saveStoredSubmissions(mergedSubs);
@@ -682,7 +736,8 @@ export const syncCloudPortalState = async () => {
   }
 };
 
-export const deleteStoredSubmission = (teamId) => {
+export const deleteStoredSubmission = async (teamId) => {
+  addDeletedTeamId(teamId);
   const subs = getStoredSubmissions().filter((s) => s.teamId !== teamId);
   saveStoredSubmissions(subs);
   const users = getStoredUsers();
@@ -692,7 +747,7 @@ export const deleteStoredSubmission = (teamId) => {
     }
   });
   saveStoredUsers(users);
-  pushCloudState({ submissions: subs, users }).catch(() => {});
+  await pushCloudState({ submissions: subs, users }).catch(() => {});
   return subs;
 };
 
@@ -720,6 +775,7 @@ export const deleteStoredJudge = (judgeEmailOrId) => {
 export const clearAllPortalData = async () => {
   try {
     await clearMediaDB();
+    saveDeletedTeamIds([]);
     saveStoredSubmissions([]);
     const users = getStoredUsers().filter((u) => u.role === "admin");
     if (users.length === 0) {
