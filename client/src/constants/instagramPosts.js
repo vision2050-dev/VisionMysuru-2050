@@ -8,6 +8,19 @@
 
 export const INITIAL_INSTAGRAM_POSTS = [
   {
+    "id": "vm-ig-reel-DgRYeMYx4Nk",
+    "media_type": "VIDEO",
+    "permalink": "https://www.instagram.com/reel/DgRYeMYx4Nk/",
+    "media_url": "/instagram/DgRYeMYx4Nk.jpg",
+    "thumbnail_url": "/instagram/DgRYeMYx4Nk.jpg",
+    "caption": "Apply now via - visionmysuru2050.in\n\nWhat do you envision for Mysuru in 2050?\n\nShare your ideas, voice your opinions and be a part of shaping our city's future.\n\nYour ideas can make a difference. Participate in Mysuru Vision 2050 by SDMIMD!\n\n#visionmysuru2050 #SDMIMD #Mysuru #development #future",
+    "timestamp": "2026-11-28T04:25:15.000Z",
+    "like_count": 220,
+    "comments_count": 0,
+    "views_count": null,
+    "is_reel": true
+  },
+  {
     "id": "vm-ig-reel-DfrqCxtuj_D",
     "media_type": "VIDEO",
     "permalink": "https://www.instagram.com/reel/DfrqCxtuj_D/",
@@ -15,7 +28,7 @@ export const INITIAL_INSTAGRAM_POSTS = [
     "thumbnail_url": "/instagram/DfrqCxtuj_D.jpg",
     "caption": "What if the future of Mysuru begins with YOUR idea? \n\nThrough Vision Mysuru 2050, SDMIMD brings together its vast alumni network and industry experts as delegates and jury members to turn citizens’ ideas into meaningful action.\n\nYour city. Your future. Your idea. \n\nSubmit your idea. Be the change.\n\n#VisionMysuru2050 #SDMIMD #Mysuru #citizenparticipation #ideastoimpact",
     "timestamp": "2026-11-13T12:00:00.000Z",
-    "like_count": 103,
+    "like_count": 110,
     "comments_count": 0,
     "views_count": null,
     "is_reel": true
